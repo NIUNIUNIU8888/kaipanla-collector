@@ -1,0 +1,61 @@
+
+name: Build Windows EXE
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Install Tesseract OCR
+        shell: pwsh
+        run: |
+          choco install tesseract --yes --no-progress
+          $found = "$env:ProgramFiles\Tesseract-OCR"
+          if (-not (Test-Path "$found\tesseract.exe")) {
+            throw "Tesseract not found"
+          }
+          $tessdata = Join-Path $found "tessdata"
+          foreach ($lang in @("eng", "chi_sim")) {
+            $target = Join-Path $tessdata "$lang.traineddata"
+            if (-not (Test-Path $target)) {
+              $url = "https://raw.githubusercontent.com/tesseract-ocr/tessdata_fast/main/$lang.traineddata"
+              Invoke-WebRequest $url -OutFile $target
+            }
+          }
+          "TESSERACT_HOME=$found" | Out-File $env:GITHUB_ENV -Append
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt
+          pip install pyinstaller
+
+      - name: Build EXE
+        run: pyinstaller --noconfirm --clean KaipanlaCollector.spec
+
+      - name: Package EXE
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force package | Out-Null
+          Copy-Item dist\KaipanlaCollector.exe package\
+          Copy-Item README.md package\使用说明.md
+          Compress-Archive package\* KaipanlaCollector-Windows.zip -Force
+
+      - name: Upload EXE
+        uses: actions/upload-artifact@v4
+        with:
+          name: KaipanlaCollector-Windows
+          path: KaipanlaCollector-Windows.zip
