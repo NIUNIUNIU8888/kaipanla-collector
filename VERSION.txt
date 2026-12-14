@@ -1,0 +1,3 @@
+开盘啦市场情绪采集器
+Version: 1.0.0
+Build: GitHub Actions Windows one-file EXE
